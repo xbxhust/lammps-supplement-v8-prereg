@@ -1,0 +1,63 @@
+# ==============================================================================
+# Module 4 Stage 2 (v8): Tier 3 NVE Observation Stage from Locked Release Restart
+# Executed ONLY AFTER `in.wedge_param_v8.lmp -v stop_after_release 1` wrote
+# `release_state.txt` + `release_state.restart` AND `predict_from_release_state_v8.py`
+# generated and hashed `prospective_prediction.csv`.
+#
+# Run inside the case job directory containing `release_state.restart`:
+#   lmp -in in.wedge_nve_restart_v8.lmp -v alpha 1.60 -v nve_steps 500000
+# ==============================================================================
+
+variable alpha     index 1.2            # Must match Stage 1 Cu-water LJ energy scaling factor
+variable nve_steps index 500000         # Production NVE steps (5 ns); override for short init test
+variable dt        equal 0.01           # ps (10 fs)
+
+echo log
+read_restart release_state.restart
+
+# Re-specify settings/forces/fixes not stored inside binary restart files (pair_style hybrid, wall, freeze)
+neighbor 2.0 bin
+neigh_modify delay 10 every 2 check yes page 1000000 one 100000
+
+pair_style hybrid lj/cut 13.0 morse 16.0
+pair_coeff 1 1 lj/cut 0.4096 2.337 10.0
+pair_coeff 1 2 lj/cut $(0.006998*v_alpha) 3.586
+pair_coeff 2 2 morse 0.0352553 0.556 6.29
+
+mass 1 63.5463
+mass 2 72.06136
+
+fix wall all wall/reflect zlo EDGE zhi EDGE
+fix freeze substrate_fix setforce 0.0 0.0 0.0
+
+compute Tsubstrate substrate temp
+compute Twater water temp
+compute pairwise1 substrate group/group water
+compute vy water reduce ave vy
+
+shell mkdir -p NVE
+shell cd NVE
+
+reset_timestep 0
+timestep ${dt}
+fix nve mobile nve
+
+variable xcm_nve  equal xcm(water,x)
+variable ycm_nve  equal xcm(water,y)
+variable zcm_nve  equal xcm(water,z)
+variable ymax_nve equal bound(water,ymax)
+variable ymin_nve equal bound(water,ymin)
+variable n_w_nve  equal count(water)
+variable Etot_nve equal etotal
+variable T_nve    equal temp
+variable N_tot    equal atoms
+
+fix fcom water ave/time 1 1 2000 v_xcm_nve v_ycm_nve v_zcm_nve v_ymax_nve v_ymin_nve v_n_w_nve file ../com.txt
+fix fedrift all ave/time 1 1 2000 v_T_nve v_Etot_nve v_N_tot file ../nve_energy_wedge.dat
+dump 2 water custom 2000 dump.NVE.water.run* id type x y z
+
+thermo 2000
+thermo_style custom step c_vy c_Tsubstrate c_Twater c_pairwise1 c_pairwise1[*] pe ke etotal
+run ${nve_steps}
+
+shell cd ..

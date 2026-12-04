@@ -1,0 +1,132 @@
+# ==============================================================================
+# Module 2B (v8): Independent Bocquet-Barrat Green-Kubo Interfacial Friction xi_GK(alpha)
+# Measures tangential solid-liquid force ACF on flat Cu(100) at exact vapor saturation (~0 bar)
+# [P0 FIXED (v3)]: Strictly commensurate orthogonal water lattice (basis 0.5 0.5 0.5 -> ZERO PBC overlap)
+# [P1 FIXED (v8)]: iz_lo = ceil((zsub+4.0)/a_z - 0.5) places first water plane at z_first ~ zsub + 4.75 A
+#                  (instead of 9.54 A!), right in the Cu-water LJ well with zero solid-water overlap!
+#   For nx_cu=18 (Lx=Ly=65.07 A): 13x13x13 = 2197 water + 3240 Cu = 5437 atoms; gap_init = 4.746 A
+#   For nx_cu=24 (Lx=Ly=86.76 A): 18x18x12 = 3888 water + 5760 Cu = 9648 atoms; gap_init = 5.685 A
+# Run across 5 alpha levels x 3 seeds:
+#   lmp -in in.flat_gk_friction_v8.lmp -v alpha 1.2 -v seed 13145 -v nx_cu 18
+# ==============================================================================
+
+variable alpha     index 1.2
+variable seed      index 13145
+variable nx_cu     index 18             # 18 (standard 65.07 A) or 24 (finite-size 86.76 A)
+variable nz_w      index 13             # 13 layers (~62.3 A thick film for nx_cu=18)
+variable Teq       equal 300.0
+variable dt        equal 0.01           # ps (10 fs)
+variable Cu_lat    equal 3.615          # A
+variable Water_rho equal 996.51
+variable m_bead    equal 4*2.99e-26
+variable rho_n     equal ${Water_rho}/${m_bead}*1e-30
+variable a_w       equal (1.0/${rho_n})^(1.0/3.0)
+
+variable ny_cu     equal ${nx_cu}
+variable nz1       equal 2
+variable Lx        equal ${nx_cu}*${Cu_lat}
+variable Ly        equal ${ny_cu}*${Cu_lat}
+variable Area_A2   equal ${Lx}*${Ly}
+variable Lz        equal 150.0
+
+# Commensurate orthogonal water lattice matching Lx and Ly exactly
+variable nxy_w     equal round(${Lx}/${a_w})
+variable a_xy      equal ${Lx}/${nxy_w}
+variable a_z       equal 1.0/(${rho_n}*${a_xy}*${a_xy})
+
+units           metal
+dimension       3
+boundary        p p f
+atom_style      atomic
+neighbor        2.0 bin
+neigh_modify    delay 10 every 2 check yes page 1000000 one 100000
+
+region          box block 0 ${Lx} 0 ${Ly} -$(v_Cu_lat/4) ${Lz} units box
+create_box      2 box
+
+# Construct flat Cu(100) substrate
+lattice         fcc ${Cu_lat}
+region          sub_reg block 0 ${nx_cu} 0 ${ny_cu} 0 ${nz1} units lattice
+create_atoms    1 region sub_reg
+group           solid type 1
+variable        zsub equal bound(solid,zmax)
+
+# [P1 FIX]: Account for basis 0.5 along z so first water plane z_first = (iz_lo + 0.5)*a_z sits near zsub + 4.75 A
+variable        iz_lo    equal ceil((${zsub}+4.0)/${a_z}-0.5)
+variable        zw_lo    equal ${iz_lo}*${a_z}
+variable        zw_hi    equal (${iz_lo}+${nz_w})*${a_z}
+variable        z_first  equal (${iz_lo}+0.5)*${a_z}
+variable        gap_init equal ${z_first}-${zsub}
+
+lattice         custom 1.0 a1 ${a_xy} 0.0 0.0 a2 0.0 ${a_xy} 0.0 a3 0.0 0.0 ${a_z} basis 0.5 0.5 0.5
+region          wfilm block 0 ${Lx} 0 ${Ly} ${zw_lo} ${zw_hi} units box
+create_atoms    2 region wfilm
+group           water type 2
+
+# Exact force field from wetting.in.lmp
+pair_style      hybrid lj/cut 13.0 morse 16.0
+pair_coeff      1 1 lj/cut 0.4096 2.337 10.0
+pair_coeff      1 2 lj/cut $(0.006998*v_alpha) 3.586
+pair_coeff      2 2 morse 0.0352553 0.556 6.29
+mass            1 63.5463
+mass            2 72.06136
+
+delete_atoms    overlap 4.5 water solid
+
+# Record exact geometry, initial vertical gap, and particle counts to metadata file
+variable        n_sol equal count(solid)
+variable        n_wat equal count(water)
+print "alpha=${alpha} seed=${seed} nx_cu=${nx_cu} Lx_A=${Lx} Ly_A=${Ly} Area_A2=${Area_A2} nxy_w=${nxy_w} nz_w=${nz_w} a_xy_A=${a_xy} a_z_A=${a_z} zsub_A=${zsub} z_first_A=${z_first} gap_init_A=${gap_init} n_solid=${n_sol} n_water=${n_wat}" file gk_meta_a${alpha}_nx${nx_cu}_s${seed}.txt screen yes
+
+# Identical substrate fix / mobile groups as wetting.in.lmp
+region          sub_fix_reg block EDGE EDGE EDGE EDGE EDGE $(v_Cu_lat*0.25) units box
+group           substrate_fix region sub_fix_reg
+group           substrate subtract solid substrate_fix
+group           mobile subtract all substrate_fix
+
+fix             fwall all wall/reflect zlo EDGE zhi EDGE
+fix             ffreeze substrate_fix setforce 0.0 0.0 0.0
+
+min_style       cg
+minimize        1.0e-6 1.0e-8 2000 5000
+
+velocity        mobile create ${Teq} ${seed} mom yes rot yes dist gaussian loop local
+velocity        substrate_fix set 0.0 0.0 0.0
+
+# Stage 1: 1.0 ns NVT equilibration at 300 K
+timestep        ${dt}
+fix             fnvt1 substrate nvt temp ${Teq} ${Teq} $(100.0*dt)
+fix             fnvt2 water     nvt temp ${Teq} ${Teq} $(100.0*dt)
+compute         Tsub substrate temp
+compute         Twat water temp
+
+thermo          2000
+thermo_style    custom step c_Tsub c_Twat pe ke etotal
+run             100000
+
+# Stage 2: 4.0 ns NVE sampling of tangential solid-liquid force F_x(t), F_y(t)
+unfix           fnvt1
+unfix           fnvt2
+reset_timestep  0
+fix             fnve mobile nve
+
+compute         fsl water group/group solid
+variable        Fx_sl equal c_fsl[1]
+variable        Fy_sl equal c_fsl[2]
+variable        Fz_sl equal c_fsl[3]
+variable        vx_w  equal vcm(water,x)
+variable        vy_w  equal vcm(water,y)
+variable        Etot  equal etotal
+variable        T_sys equal temp
+variable        N_tot equal atoms
+
+# Save raw tangential force every 2 steps (0.02 ps) + NVE energy drift every 2000 steps (20 ps)
+fix             fforce all ave/time 1 1 2 v_Fx_sl v_Fy_sl v_vx_w v_vy_w c_Twat file gk_force_a${alpha}_nx${nx_cu}_s${seed}.dat
+fix             fedrift all ave/time 1 1 2000 v_T_sys v_Etot v_N_tot file nve_energy_fric_a${alpha}_nx${nx_cu}_s${seed}.dat
+
+# Built-in LAMMPS running ACF (0 to 10 ps lag)
+fix             facf all ave/correlate 2 500 2000 v_Fx_sl v_Fy_sl type auto file acf_fric_a${alpha}_nx${nx_cu}_s${seed}.dat ave running
+
+thermo          5000
+thermo_style    custom step c_Tsub c_Twat v_Fx_sl v_Fy_sl v_Fz_sl etotal
+run             400000

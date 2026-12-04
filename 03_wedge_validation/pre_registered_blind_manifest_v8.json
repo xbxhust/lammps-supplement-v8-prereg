@@ -1,0 +1,28 @@
+{
+  "package_version": "v8",
+  "created_utc": "2026-11-28T08:17:09.154644+00:00",
+  "paths_relative_to": "03_wedge_validation/",
+  "prediction_protocol": "closed_loop_two_stage_chronologically_strict_conditional_prospective_prediction",
+  "protocol_description": "All equations, 5-case frozen parameters, RK4 ODE solver (dt=0.02 ns, 251 points), Tier 3 case table (tier3_cases_v8.csv), Stage 1 & Stage 2 LAMMPS scripts, self-verifying predictor (predict_from_release_state_v8.py), and closed-loop launcher (run_all_v8.sh; configurable via LMP_CMD_STR without editing the hashed file, with `all` executing all 4 stages including `tier1_finitesize` after fail-fast Tier 3 preflight) are SHA-256 locked prior to launching Tier 3 runs. Stage 1 (`in.wedge_param_v8.lmp -v stop_after_release 1`) runs NVT, executes `run 0`, writes `release_state.txt`, `release_t0_water.lammpstrj`, and `release_state.restart`, and exits BEFORE any NVE step; `release_locked_audit.txt` locks all 3 SHA-256 hashes. `predict_from_release_state_v8.py` self-verifies all 9 manifest hashes, checks all covariates against `tier3_cases_v8.csv`, binds the restart & dump SHA-256 hashes into `.audit.json`, and writes `prospective_prediction.csv` PRIOR to Stage 2. Before Stage 2 (`in.wedge_nve_restart_v8.lmp`) starts on fresh OR resumed runs, `run_all_v8.sh` verifies ZERO NVE/observation artifacts exist and re-verifies ALL 5 locked file hashes and JSON bindings.",
+  "execution_command_template": "python3 predict_from_release_state_v8.py --release-state <job_dir>/release_state.txt --release-restart <job_dir>/release_state.restart --release-dump <job_dir>/release_t0_water.lammpstrj --output <job_dir>/prospective_prediction.csv",
+  "verified_software_environment": {
+    "python": "3.12.16",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2",
+    "ode_integrator": "fixed-step RK4 (dt = 0.02 ns, 0-5 ns) in frozen_model/closed_capillary_model.py::simulate_closed_3param"
+  },
+  "external_timestamp_status": "PENDING_USER_EXTERNAL_COMMIT",
+  "external_timestamp_instructions": "Local hashes prove internal integrity only. Before launching Tier 3 jobs, run `bash -n run_all_v8.sh`, `python3 03_wedge_validation/verify_preregistration_v8.py`, `python3 smoke_test_v8.py`, and `python3 lammps_lint_v8.py --lmp-cmd lmp --short-wedge-test`, then commit the entire `lammps_supplement_v8/` directory to a public Git repository with an immutable tag (or upload to OSF/Zenodo for a DOI) and launch Tier 3 (or `all`) with EXTERNAL_PROOF and LMP_CMD_STR set (never editing run_all_v8.sh after external commit).",
+  "sha256_hashes": {
+    "frozen_model/closed_capillary_model.py": "96b27c6316809040dfb6f0f7812ce82b27a7fc257640d834791b1b5bc6b6c18f",
+    "frozen_model/strict_one_third_validation.py": "5ae116f546ea2c31867f2fa1667621d99209a638eb7f6cfd2dd34d5a39c8e4a0",
+    "frozen_model/strict_split_parameters.csv": "7ac4af674eae21840fa4b01131f99ffda808b4cf0cfa0ad78b9e4192afe7122b",
+    "tier3_cases_v8.csv": "ced8694c21f5e01e202a151dd9987f17d1ddfcfd74e125f6b26c39cde307f14f",
+    "in.wedge_param_v8.lmp": "b15e1a1c53559a09f57d306eb0a2e6dc88afe7e2fcdd83007d78bf1481cc7ab1",
+    "in.wedge_nve_restart_v8.lmp": "e396e74d18d5a8aa5c14e5694d7b043e14cdf027f564c54046e92cb92f59113e",
+    "predict_from_release_state_v8.py": "2917c82b498e7b25e409f0239fe46ca40063a74e79900fd546456a814f70fe0a",
+    "pre_registered_blind_predictions_v8.csv": "b37da332003a76fd0e83d44db8ca471debcd03cdfb69eabac930315acf57aa82",
+    "../run_all_v8.sh": "abd55ee21fd807aabe5f90fc4051c43381a5f755ab808def77041c75c797c641"
+  }
+}

@@ -1,0 +1,121 @@
+# ==============================================================================
+# Module 2A (v8): Independent Flat Cu(100) Equilibrium Contact Angle theta_0(alpha)
+# Exact Cu lattice, thermostat layers, and Cu-water LJ/Morse force field from wetting.in.lmp
+# [P0 FIXED (v8)]: Uses `group top_cu region top_cu_reg` (eliminates Group ID error!)
+#                  Reference solid plane is the MEAN z of the top Cu(100) atomic layer.
+# Run across 5 wettability levels x 3 independent seeds:
+#   lmp -in in.flat_contact_angle_v8.lmp -v alpha 1.2 -v seed 13145
+# ==============================================================================
+
+variable alpha     index 1.2
+variable seed      index 13145
+variable nx        index 46             # 46x46 FCC Cu -> 21,160 Cu + ~3,165 CG water = ~24,325 atoms
+variable Teq       equal 300.0
+variable dt        equal 0.01           # ps (10 fs)
+variable Cu_lat    equal 3.615          # A (FCC Cu)
+variable Water_rho equal 996.51
+variable m_bead    equal 4*2.99e-26
+variable rho_n     equal ${Water_rho}/${m_bead}*1e-30
+variable a_w       equal (1.0/${rho_n})^(1.0/3.0)      # SC water spacing (~4.9327 A)
+
+variable ny        equal ${nx}
+variable nz1       equal 2
+variable Lx        equal ${nx}*${Cu_lat}
+variable Ly        equal ${ny}*${Cu_lat}
+variable Lz        equal 160.0
+
+units           metal
+dimension       3
+boundary        p p f
+atom_style      atomic
+neighbor        2.0 bin
+neigh_modify    delay 10 every 2 check yes page 1000000 one 100000
+
+region          box block 0 ${Lx} 0 ${Ly} -$(v_Cu_lat/4) ${Lz} units box
+create_box      2 box
+
+# Construct flat Cu(100) substrate
+lattice         fcc ${Cu_lat}
+region          sub_reg block 0 ${nx} 0 ${ny} 0 ${nz1} units lattice
+create_atoms    1 region sub_reg
+group           solid type 1
+
+# [P0 FIX]: Identify ideal top Cu(100) atomic plane BEFORE creating water atoms
+# At t=0 only Cu atoms exist; top plane sits at z = 7.23 A, second plane at 5.4225 A
+# Expected top_cu count for 46x46 FCC(100) = 46 * 46 * 2 = 4,232 atoms
+variable        zsub_init equal bound(solid,zmax)
+region          top_cu_reg block EDGE EDGE EDGE EDGE $(v_zsub_init-0.5) $(v_zsub_init+0.5) units box
+group           top_cu region top_cu_reg
+variable        n_top_cu equal count(top_cu)
+print "TOP_CU_CHECK nx=${nx} zsub_init=${zsub_init} n_top_cu=${n_top_cu}"
+
+# Construct overlap-free spherical CG water droplet on SC lattice (R = 45 A -> ~3,165 beads)
+variable        x0   equal 0.5*${Lx}
+variable        y0   equal 0.5*${Ly}
+variable        rad  equal 45.0
+variable        z0   equal ${zsub_init}+3.5+${rad}
+lattice         sc ${a_w}
+region          drop sphere ${x0} ${y0} ${z0} ${rad} units box
+create_atoms    2 region drop
+group           water type 2
+
+# Exact force field from wetting.in.lmp
+pair_style      hybrid lj/cut 13.0 morse 16.0
+pair_coeff      1 1 lj/cut 0.4096 2.337 10.0
+pair_coeff      1 2 lj/cut $(0.006998*v_alpha) 3.586
+pair_coeff      2 2 morse 0.0352553 0.556 6.29
+mass            1 63.5463
+mass            2 72.06136
+
+delete_atoms    overlap 5.0 water solid
+
+# Identical substrate fix / mobile groups as wetting.in.lmp
+region          sub_fix_reg block EDGE EDGE EDGE EDGE EDGE $(v_Cu_lat*0.25) units box
+group           substrate_fix region sub_fix_reg
+group           substrate subtract solid substrate_fix
+group           mobile subtract all substrate_fix
+
+fix             fwall all wall/reflect zlo EDGE zhi EDGE
+fix             ffreeze substrate_fix setforce 0.0 0.0 0.0
+
+min_style       cg
+minimize        1.0e-6 1.0e-8 2000 5000
+
+velocity        mobile create ${Teq} ${seed} mom yes rot yes dist gaussian loop local
+velocity        substrate_fix set 0.0 0.0 0.0
+
+# Stage 1: 2.0 ns NVT equilibration (droplet spreads to equilibrium spherical cap)
+timestep        ${dt}
+fix             fnvt1 substrate nvt temp ${Teq} ${Teq} $(100.0*dt)
+fix             fnvt2 water     nvt temp ${Teq} ${Teq} $(100.0*dt)
+compute         Tsub substrate temp
+compute         Twat water temp
+
+thermo          2000
+thermo_style    custom step c_Tsub c_Twat pe ke etotal
+run             200000
+
+# Stage 2: 2.0 ns NVE sampling (dump water coordinates every 20 ps = 100 frames)
+unfix           fnvt1
+unfix           fnvt2
+reset_timestep  0
+fix             fnve mobile nve
+
+compute         ztop_ave top_cu reduce ave z
+compute         ztop_max top_cu reduce max z
+variable        xcm_w     equal xcm(water,x)
+variable        ycm_w     equal xcm(water,y)
+variable        zcm_w     equal xcm(water,z)
+variable        ztop_mean equal c_ztop_ave
+variable        ztop_hi   equal c_ztop_max
+variable        Etot      equal etotal
+variable        T_sys     equal temp
+variable        N_tot     equal atoms
+
+# Columns: step xcm_w ycm_w zcm_w ztop_mean ztop_max
+fix             fcom water ave/time 1 1 2000 v_xcm_w v_ycm_w v_zcm_w v_ztop_mean v_ztop_hi file flat_ca_com_a${alpha}_s${seed}.dat
+fix             fedrift all ave/time 1 1 2000 v_T_sys v_Etot v_N_tot file nve_energy_ca_a${alpha}_s${seed}.dat
+dump            dw water custom 2000 dump.flat_ca_water_a${alpha}_s${seed}.lammpstrj id x y z
+thermo          5000
+thermo_style    custom step c_Tsub c_Twat v_zcm_w v_ztop_mean v_ztop_hi etotal
+run             200000

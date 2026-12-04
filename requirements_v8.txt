@@ -1,0 +1,6 @@
+# Minimal compatible Python dependencies for lammps_supplement_v8
+# Requires Python >= 3.9
+# Note: numpy>=2.0.0 is required because frozen_model/closed_capillary_model.py uses np.trapezoid.
+numpy>=2.0.0
+scipy>=1.10.0
+matplotlib>=3.7.0

@@ -1,0 +1,80 @@
+# ==============================================================================
+# Module 1B (v8): Independent Bulk Shear Viscosity (mu_bulk) via Green-Kubo (NVE)
+# Exact 4:1 CG Morse water potential & dt=0.01 ps from wetting.in.lmp
+# Initialized on n_sc^3 SC lattice (default 13^3 = 2197 beads; use -v n_sc 16 for 4096-bead finite-size check)
+# Logs N_tot in nve_energy_*.dat for per-particle dE/(N dt) conservation diagnostics.
+# Run:
+#   lmp -in in.bulk_viscosity_gk_v8.lmp -v seed 13145 -v n_sc 13
+# ==============================================================================
+
+variable seed      index 13145
+variable n_sc      index 13             # 13 -> 2197 beads (~64.1 A); 16 -> 4096 beads (~78.9 A)
+variable Teq       equal 300.0
+variable dt        equal 0.01           # ps (10 fs)
+variable Water_rho equal 996.51         # kg/m^3
+variable m_bead    equal 4*2.99e-26     # kg
+variable rho_n     equal ${Water_rho}/${m_bead}*1e-30  # beads/A^3 (~0.008332)
+variable a_w       equal (1.0/${rho_n})^(1.0/3.0)      # SC spacing (~4.9327 A)
+variable Lbox      equal ${n_sc}*${a_w}
+
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+neighbor        2.0 bin
+neigh_modify    delay 10 every 2 check yes page 1000000 one 100000
+
+lattice         sc ${a_w}
+region          box block 0 ${n_sc} 0 ${n_sc} 0 ${n_sc} units lattice
+create_box      1 box
+create_atoms    1 region box
+
+# Exact 4:1 CG Morse water potential from wetting.in.lmp
+pair_style      morse 16.0
+pair_coeff      1 1 0.0352553 0.556 6.29
+mass            1 72.06136
+
+min_style       cg
+minimize        1.0e-6 1.0e-8 2000 5000
+velocity        all create ${Teq} ${seed} mom yes rot yes dist gaussian
+
+# Stage 1: 0.5 ns NVT equilibration at 300 K
+timestep        ${dt}
+fix             fnvt all nvt temp ${Teq} ${Teq} $(100.0*dt)
+thermo          2000
+thermo_style    custom step temp press vol pe ke etotal
+run             50000
+
+# Stage 2: 5.0 ns NVE production (exact same ensemble as droplet wetting NVE)
+unfix           fnvt
+reset_timestep  0
+fix             fnve all nve
+
+variable        pxy_v equal pxy
+variable        pxz_v equal pxz
+variable        pyz_v equal pyz
+variable        V_A3  equal vol
+variable        T_cur equal temp
+variable        Etot  equal etotal
+variable        N_tot equal atoms
+
+# 1) Save raw off-diagonal stress + T + V every 2 steps (0.02 ps) for Python FFT-ACF & cumulative_trapezoid
+fix             fraw all ave/time 1 1 2 v_pxy_v v_pxz_v v_pyz_v v_T_cur v_V_A3 file stress_raw_n${n_sc}_s${seed}.dat
+
+# 2) Save NVE T, Etot, N_tot every 2000 steps (20 ps) for per-particle & relative drift diagnostics
+fix             fedrift all ave/time 1 1 2000 v_T_cur v_Etot v_N_tot file nve_energy_gk_n${n_sc}_s${seed}.dat
+
+# 3) Built-in LAMMPS running ACF (0 to 5 ps lag)
+variable        kB    equal 1.380649e-23
+variable        scale equal (v_V_A3/(v_kB*${Teq}))*(2.0*${dt})*1.0e-32
+fix             fcorr all ave/correlate 2 250 1000 v_pxy_v v_pxz_v v_pyz_v type auto file acf_gk_n${n_sc}_s${seed}.dat ave running
+variable        v11   equal trap(f_fcorr[3])*v_scale
+variable        v22   equal trap(f_fcorr[4])*v_scale
+variable        v33   equal trap(f_fcorr[5])*v_scale
+variable        mu_mPas equal (v_v11+v_v22+v_v33)/3.0*1000.0
+
+thermo          5000
+thermo_style    custom step temp press v_mu_mPas etotal
+run             500000
+
+print "FINAL_GK_INFO n_sc=${n_sc} seed=${seed} Lbox_A=${Lbox} Vol_A3=${V_A3} mu_mPas_running=${mu_mPas}"

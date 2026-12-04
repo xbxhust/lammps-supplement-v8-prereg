@@ -1,0 +1,5 @@
+# Exact verified software environment used to build & test lammps_supplement_v8
+# Python == 3.12.16
+numpy==2.5.5
+scipy==1.18.1
+matplotlib==3.11.2

@@ -1,0 +1,6 @@
+﻿parameter,value,ci95,units,fit_source,meaning
+c_F,3.1212113862220687,0.1417979629576084,1,"5 training cases ONLY (from neutral [1,1,1])",Dimensionless wedge capillary propulsion geometric factor
+mu_eff,0.3528393117357753,0.04582891300827986,mPa*s,"5 training cases ONLY (from neutral [1,1,1])",Effective CG Morse water shear viscosity in groove
+xi_0,6908.318481704982,1132.9893326295426,Pa*s/m,"5 training cases ONLY (from neutral [1,1,1])",Bocquet-Barrat solid-liquid friction baseline in xi = xi_0 * alpha^2
+yd_c0,-1.255880859286798,nan,1,5 training cases static frames (t >= 3 ns),Young-Dupre intercept in cos(theta_0) = c0 + kappa * alpha
+yd_kappa,0.47459765499454276,nan,1,5 training cases static frames (t >= 3 ns),Young-Dupre slope in cos(theta_0) = c0 + kappa * alpha

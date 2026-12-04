@@ -1,0 +1,67 @@
+# ==============================================================================
+# Module 1A (v8): Independent Surface Tension (gamma_CG) of 4:1 CG Morse Water (300 K)
+# Exact force field & numerical settings from wetting.in.lmp
+# Overlap-free SC lattice initialization (basis 0.5 0.5 0.5 -> zero boundary overlaps)
+# Run (3 seeds recommended):
+#   lmp -in in.surface_tension_v8.lmp -v seed 13145
+# ==============================================================================
+
+variable seed      index 13145
+variable nx_w      index 14             # 14 -> 3136 beads (Lxy ~ 69.1 A); use 18 for finite-size check
+variable nz_w      index 16             # 16 -> ~78.9 A thick liquid slab
+variable Teq       equal 300.0
+variable dt        equal 0.01           # ps (10 fs, identical to wetting.in.lmp)
+variable Water_rho equal 996.51         # kg/m^3
+variable m_bead    equal 4*2.99e-26     # kg
+variable rho_n     equal ${Water_rho}/${m_bead}*1e-30  # beads/A^3 (~0.008332)
+variable a_w       equal (1.0/${rho_n})^(1.0/3.0)      # SC spacing (~4.9327 A)
+
+variable Lxy       equal ${nx_w}*${a_w}
+variable Lz        equal 210.0
+variable iz_lo     equal round(0.5*(${Lz}/${a_w}-${nz_w}))
+variable z_lo      equal ${iz_lo}*${a_w}
+variable z_hi      equal (${iz_lo}+${nz_w})*${a_w}
+
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+neighbor        2.0 bin
+neigh_modify    delay 10 every 2 check yes page 1000000 one 100000
+
+region          box block 0 ${Lxy} 0 ${Lxy} 0 ${Lz} units box
+create_box      1 box
+
+lattice         custom 1.0 a1 ${a_w} 0.0 0.0 a2 0.0 ${a_w} 0.0 a3 0.0 0.0 ${a_w} basis 0.5 0.5 0.5
+region          slab block 0 ${Lxy} 0 ${Lxy} ${z_lo} ${z_hi} units box
+create_atoms    1 region slab
+
+# Exact 4:1 CG Morse water potential from wetting.in.lmp (Chiu et al., 2010)
+pair_style      morse 16.0
+pair_coeff      1 1 0.0352553 0.556 6.29
+mass            1 72.06136
+
+min_style       cg
+minimize        1.0e-6 1.0e-8 2000 5000
+velocity        all create ${Teq} ${seed} mom yes rot yes dist gaussian
+
+# Equilibration (1.0 ns NVT at 300 K; recenter slab to prevent z-drift)
+timestep        ${dt}
+fix             fnvt all nvt temp ${Teq} ${Teq} $(100.0*dt)
+fix             frecenter all recenter NULL NULL INIT units box
+thermo          2000
+thermo_style    custom step temp press pxx pyy pzz pe ke etotal
+run             100000
+
+# Production sampling (3.0 ns NVT, Kirkwood-Buff mechanical route)
+# Unit conversion in metal units: 1 bar * A = 1e-5 N/m
+reset_timestep  0
+variable        pxx_v    equal pxx
+variable        pyy_v    equal pyy
+variable        pzz_v    equal pzz
+variable        gamma_Nm equal 0.5*lz*(pzz-0.5*(pxx+pyy))*1.0e-5
+
+fix             fgamma all ave/time 10 200 2000 v_pxx_v v_pyy_v v_pzz_v v_gamma_Nm file surface_tension_s${seed}.dat
+thermo          5000
+thermo_style    custom step temp v_gamma_Nm pxx pyy pzz etotal
+run             300000

@@ -1,0 +1,68 @@
+# ==============================================================================
+# Module 1C (v8): Independent Bulk Shear Viscosity Cross-Check via SLLOD NEMD
+# Verifies Green-Kubo mu_bulk under steady Couette shear (exact CG Morse water)
+# [P0 FIXED (v8)]: thermo_style outputs explicit c_Tsllod, so thermo_modify sets
+#                  ONLY `press Psllod` (eliminates `ERROR: Thermo style does not use temp`!).
+#                  `fix_modify fsllod temp Tsllod` governs peculiar-velocity thermostatting.
+# Run across 3 shear rates (0.002, 0.005, 0.010 ps^-1) x 3 seeds:
+#   lmp -in in.bulk_viscosity_nemd_v8.lmp -v srate 0.002 -v seed 13145
+# ==============================================================================
+
+variable seed      index 13145
+variable srate     index 0.005          # ps^-1 (test 0.002, 0.005, 0.010 ps^-1)
+variable n_sc      index 13             # 13^3 = 2197 beads
+variable Teq       equal 300.0
+variable dt        equal 0.01           # ps
+variable Water_rho equal 996.51
+variable m_bead    equal 4*2.99e-26
+variable rho_n     equal ${Water_rho}/${m_bead}*1e-30
+variable a_w       equal (1.0/${rho_n})^(1.0/3.0)
+
+units           metal
+dimension       3
+boundary        p p p
+atom_style      atomic
+neighbor        2.0 bin
+neigh_modify    delay 10 every 2 check yes page 1000000 one 100000
+
+lattice         sc ${a_w}
+region          box block 0 ${n_sc} 0 ${n_sc} 0 ${n_sc} units lattice
+create_box      1 box
+change_box      all triclinic
+create_atoms    1 region box
+
+pair_style      morse 16.0
+pair_coeff      1 1 0.0352553 0.556 6.29
+mass            1 72.06136
+
+min_style       cg
+minimize        1.0e-6 1.0e-8 2000 5000
+velocity        all create ${Teq} ${seed} mom yes rot yes dist gaussian
+
+# Equilibrate at rest (0.5 ns NVT)
+timestep        ${dt}
+fix             fnvt all nvt temp ${Teq} ${Teq} $(100.0*dt)
+run             50000
+unfix           fnvt
+
+# Steady SLLOD shear (0.5 ns transient + 2.5 ns production)
+reset_timestep  0
+compute         Tsllod all temp/deform
+compute         Psllod all pressure Tsllod
+fix             fsllod all nvt/sllod temp ${Teq} ${Teq} $(100.0*dt)
+fix_modify      fsllod temp Tsllod
+fix             fdeform all deform 1 xy erate ${srate} remap v
+
+# Peculiar shear stress Pxy = c_Psllod[4] [bar] (streaming velocity subtracted)
+# Shear viscosity in metal units: mu [mPa*s] = (-Pxy [bar] / srate [ps^-1]) * 1e-4
+variable        pxy_v   equal c_Psllod[4]
+variable        mu_mPas equal (-v_pxy_v/${srate})*1.0e-4
+
+# [P0 FIX]: thermo_style uses explicit c_Tsllod, so thermo_modify modifies press only (zero error, zero warning)
+thermo          2000
+thermo_style    custom step c_Tsllod v_pxy_v v_mu_mPas press
+thermo_modify   press Psllod
+run             50000
+
+fix             fvisc all ave/time 10 200 2000 c_Tsllod v_pxy_v v_mu_mPas file nemd_visc_sr${srate}_s${seed}.dat
+run             250000

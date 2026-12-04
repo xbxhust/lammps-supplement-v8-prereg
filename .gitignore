@@ -1,0 +1,6 @@
+runs_*
+_archived_runs/
+__pycache__/
+*.out
+*.err
+*.slurm

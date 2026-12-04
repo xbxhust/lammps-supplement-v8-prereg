@@ -1,0 +1,202 @@
+# ==============================================================================
+# Modules 3 & 4 (v8): Parameterized Copper Wedge Droplet Script (100% faithful to wetting.in.lmp)
+# [P1 FIXED (v8)]:
+#   - Supports `-v stop_after_release 1` (Stage 1 of Tier 3 two-stage prospective protocol):
+#     After NVT equilibration and unfixing NVT/tether, executes explicit `run 0` and writes
+#     `release_state.txt`, `release_t0_water.lammpstrj`, and `release_state.restart` in the
+#     job root directory, then exits cleanly (`quit 0`) BEFORE any NVE step is integrated!
+#   - Tier 3 then runs `predict_from_release_state_v8.py` while NO NVE trajectory exists on disk,
+#     and only afterwards launches Stage 2 (`in.wedge_nve_restart_v8.lmp`) from `release_state.restart`.
+#   - With default `-v stop_after_release 0`, runs single-stage NVT+NVE (used by Tier 2 & default -skiprun).
+#   - Supports `-v nvt_steps` / `-v nve_steps` (default 500000 each) for real short-step testing.
+# ==============================================================================
+
+variable casename           index wedge_run
+variable deg                index 20.0           # Wedge opening angle in degrees
+variable nz2                index 10             # Copper wall height repeat layers
+variable rad_A              index 66.20989583    # Initial spherical droplet radius (A)
+variable alpha              index 1.2            # Cu-water LJ energy scaling factor
+variable yfrac              index 0.5            # Initial y0 / ybound fraction
+variable seed               index 13145          # Random seed for create_atoms & velocity
+variable nvt_steps          index 500000         # Production NVT steps (5 ns); override for short init test
+variable nve_steps          index 500000         # Production NVE steps (5 ns); override for short init test
+variable stop_after_release index 0              # 1 = stop after writing release_state + restart (Tier 3 Stage 1)
+
+#---------------------------Variable definitions (identical to wetting.in.lmp)--------------------------
+variable Teq equal 300
+variable Kb equal 8.62905625e-5        # eV/K
+variable dt equal 0.01                 # ps (10 fs)
+
+variable Cu_lattice equal 3.615
+variable Water_rho equal 996.51        # kg/m^3
+variable m equal 4*2.99e-26            # kg (4:1 CG bead mass)
+variable Water_num_rho equal ${Water_rho}/${m}*10^-30  # beads/A^3
+
+variable degree equal ${deg}*PI/180
+variable tilt equal PI/3
+variable n_y1 equal 149.5
+variable n_x1 equal 2*round(tan(v_degree/2)*${n_y1})-0.5
+variable n_z1 equal 2
+variable n_z2 equal ${nz2}
+
+variable xbound equal ceil(${Cu_lattice}*${n_x1})+v_Cu_lattice/4
+variable ybound equal ceil(${Cu_lattice}*${n_y1})+v_Cu_lattice/4
+variable zbound equal v_ybound
+
+#---------------------------Initial settings--------------------------
+echo log
+units metal
+dimension 3
+boundary p p f
+atom_style atomic
+neighbor 2.0 bin
+neigh_modify delay 10 every 2 check yes page 1000000 one 100000
+
+#----------------Build model & box-------------
+region box block -$(v_Cu_lattice*10) $(v_xbound+v_Cu_lattice*10) -$(v_Cu_lattice/4) ${ybound} -$(v_Cu_lattice/4) ${zbound} units box
+create_box 2 box
+
+### Construct flat Cu substrate ###
+lattice fcc ${Cu_lattice}
+region substrate1 block 0 ${n_x1} 0 ${n_y1} 0 ${n_z1} units lattice
+create_atoms 1 region substrate1
+group substrate1 region substrate1
+
+### Construct Cu wedge walls (exact plane1..plane4 from wetting.in.lmp) ###
+lattice fcc ${Cu_lattice}
+variable W equal 10
+variable S equal 5
+
+region substrate2 block 0 $(v_n_x1/2) 0.25 $(v_n_y1-0.25) $(v_n_z1+0.5) $(v_n_z1+0.5+v_n_z2) units lattice
+region plane1 plane 0 $(v_W/2/sin(v_degree/2)+0.25) 2.5 1 -$(tan(v_degree/2)) 0 units lattice
+region plane2 plane $(v_n_x1/2) $(v_n_y1-v_W/2/sin(v_degree/2)-0.25) 2.5 -1 $(tan(v_degree/2)) 0 units lattice
+region structure1 intersect 3 substrate2 plane1 plane2
+
+region substrate3 block $(v_n_x1/2) ${n_x1} 0.25 $(v_n_y1-0.25) $(v_n_z1+0.5) $(v_n_z1+0.5+v_n_z2) units lattice
+region plane3 plane $(v_n_x1) $(v_W/2/sin(v_degree/2)+0.25) 2.5 -1 -$(tan(v_degree/2)) 0 units lattice
+region plane4 plane $(v_n_x1/2) $(v_n_y1-v_W/2/sin(v_degree/2)-0.25) 2.5 1 $(tan(v_degree/2)) 0 units lattice
+region structure2 intersect 3 substrate3 plane3 plane4
+
+region structure union 2 structure1 structure2
+create_atoms 1 region structure
+
+group solid type 1
+variable zsubstrate equal bound(substrate1,zmax)
+
+### Construct CG water droplet (identical random protocol to original 17 cases for strict consistency) ###
+variable x0 equal ${xbound}/2
+variable y0 equal ${ybound}*${yfrac}
+variable rad equal ${rad_A}
+variable z0 equal ${zsubstrate}+2+${rad}
+
+region water sphere $(v_x0-0.1) ${y0} ${z0} ${rad} units box
+variable V equal 4*PI/3*$(v_rad)^3
+variable num equal ceil(${Water_num_rho}*${V})
+create_atoms 2 random ${num} ${seed} water
+group water type 2
+
+#-----------------------Force field (identical to wetting.in.lmp)--------------------
+pair_style hybrid lj/cut 13.0 morse 16.0
+pair_coeff 1 1 lj/cut 0.4096 2.337 10.0
+pair_coeff 1 2 lj/cut $(0.006998*v_alpha) 3.586
+pair_coeff 2 2 morse 0.0352553 0.556 6.29
+
+mass 1 63.5463
+mass 2 72.06136
+
+delete_atoms overlap 5.0 water solid
+
+#----------------------------Define regions & groups--------------------------
+region substrate_fix block EDGE EDGE EDGE EDGE EDGE $(v_Cu_lattice*0.25) units box
+region substrate_heat block EDGE EDGE EDGE EDGE $(v_Cu_lattice*0.25) $(v_Cu_lattice*1.75) units box
+region substrate_conduct1 block EDGE EDGE EDGE EDGE $(v_Cu_lattice*1.75) EDGE units box
+region upper_layer1 block EDGE EDGE EDGE EDGE $(v_Cu_lattice*7) EDGE units box
+
+group substrate_fix region substrate_fix
+group substrate_heat region substrate_heat
+group substrate_conduct1 region substrate_conduct1
+group substrate_conduct intersect substrate_conduct1 solid
+group upper_layer1 region upper_layer1
+group upper_layer intersect upper_layer1 solid
+group substrate union substrate_heat substrate_conduct
+group mobile subtract all substrate_fix
+
+fix wall all wall/reflect zlo EDGE zhi EDGE
+fix freeze substrate_fix setforce 0.0 0.0 0.0
+
+#-------------------------------Energy minimization-----------------------------
+velocity mobile create ${Teq} ${seed} mom yes rot yes dist gaussian loop local
+velocity substrate_fix set 0.0 0.0 0.0
+
+min_style cg
+minimize 1.0e-6 1.0e-8 2000 5000
+
+#-------------------------------NVT stage--------------------------------
+shell mkdir -p NVT
+shell cd NVT
+
+timestep ${dt}
+fix nvt1 substrate nvt temp ${Teq} ${Teq} $(100.0*dt)
+fix nvt2 water nvt temp ${Teq} ${Teq} $(100.0*dt)
+variable xcm equal xcm(water,x)
+variable ycm equal xcm(water,y)
+variable zcm equal xcm(water,z)
+fix tether water spring tether 50.0 ${xcm} ${ycm} ${zcm} 2.0
+
+compute Tsubstrate substrate temp
+compute Twater water temp
+compute pairwise1 substrate group/group water
+compute vy water reduce ave vy
+
+reset_timestep 0
+thermo 2000
+thermo_style custom step c_vy c_Tsubstrate c_Twater c_pairwise1 c_pairwise1[*] pe ke etotal
+run ${nvt_steps}
+
+shell cd ..
+
+#-------------------Release state snapshot & restart (BEFORE any NVE step)-------------------
+unfix nvt1
+unfix nvt2
+unfix tether
+
+reset_timestep 0
+timestep ${dt}
+fix nve mobile nve
+
+# Explicit run 0 BEFORE NVE integration to record unambiguous t=0 release covariates, snapshot & restart
+run 0
+variable x0_rel equal xcm(water,x)
+variable y0_rel equal xcm(water,y)
+variable z0_rel equal xcm(water,z)
+variable n0_rel equal count(water)
+print "casename=${casename} seed=${seed} deg=${deg} nz2=${nz2} rad_A=${rad_A} alpha=${alpha} yfrac=${yfrac} N0=${n0_rel} x0_A=${x0_rel} y0_A=${y0_rel} z0_A=${z0_rel}" file release_state.txt screen yes
+write_dump water custom release_t0_water.lammpstrj id type x y z
+write_restart release_state.restart
+
+# In Tier 3 Stage 1 (stop_after_release=1), exit cleanly BEFORE creating NVE/ or integrating t > 0
+if "${stop_after_release} == 1" then "quit 0"
+
+#-------------------------------NVE stage (single-stage mode)--------------------------------
+shell mkdir -p NVE
+shell cd NVE
+
+variable xcm_nve  equal xcm(water,x)
+variable ycm_nve  equal xcm(water,y)
+variable zcm_nve  equal xcm(water,z)
+variable ymax_nve equal bound(water,ymax)
+variable ymin_nve equal bound(water,ymin)
+variable n_w_nve  equal count(water)
+variable Etot_nve equal etotal
+variable T_nve    equal temp
+variable N_tot    equal atoms
+
+fix fcom water ave/time 1 1 2000 v_xcm_nve v_ycm_nve v_zcm_nve v_ymax_nve v_ymin_nve v_n_w_nve file ../com.txt
+fix fedrift all ave/time 1 1 2000 v_T_nve v_Etot_nve v_N_tot file ../nve_energy_wedge.dat
+dump 2 water custom 2000 dump.NVE.water.run* id type x y z
+
+thermo 2000
+thermo_style custom step c_vy c_Tsubstrate c_Twater c_pairwise1 c_pairwise1[*] pe ke etotal
+run ${nve_steps}
+
+shell cd ..
