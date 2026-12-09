@@ -1,0 +1,26 @@
+[KEEP] Verified original immutable prereg_audit.txt in /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo1
+[SKIP Stage 1 RELEASE] DONE_RELEASE exists: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo1
+[VERIFY] Re-verifying existing locked prediction & release artifacts in /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo1...
+[PASS ] Pre-Stage-2 verification passed (all 5 release+prediction hashes intact, zero NVE artifacts).
+[PAUSE] PAUSE_BEFORE_NVE=1: commit/timestamp /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo1/prospective_prediction.csv & /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo1/prediction_locked_audit.txt externally, then re-run with PAUSE_BEFORE_NVE=0 for Stage 2 NVE.
+[AUDIT] Wrote immutable pre-launch audit: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2/prereg_audit.txt
+[RUN  Stage 1 RELEASE] /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2
+[DONE Stage 1 RELEASE] Locked 3 release-state hashes in /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2/release_locked_audit.txt
+[PRED ] Generating locked prospective prediction BEFORE NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2
+[LOCK ] All 5 release+prediction hashes locked prior to NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2/prediction_locked_audit.txt
+[PASS ] Pre-Stage-2 verification passed (all 5 release+prediction hashes intact, zero NVE artifacts).
+[PAUSE] PAUSE_BEFORE_NVE=1: commit/timestamp /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2/prospective_prediction.csv & /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_combo2/prediction_locked_audit.txt externally, then re-run with PAUSE_BEFORE_NVE=0 for Stage 2 NVE.
+[AUDIT] Wrote immutable pre-launch audit: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump/prereg_audit.txt
+[RUN  Stage 1 RELEASE] /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump
+[DONE Stage 1 RELEASE] Locked 3 release-state hashes in /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump/release_locked_audit.txt
+[PRED ] Generating locked prospective prediction BEFORE NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump
+[LOCK ] All 5 release+prediction hashes locked prior to NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump/prediction_locked_audit.txt
+[PASS ] Pre-Stage-2 verification passed (all 5 release+prediction hashes intact, zero NVE artifacts).
+[PAUSE] PAUSE_BEFORE_NVE=1: commit/timestamp /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump/prospective_prediction.csv & /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_jump/prediction_locked_audit.txt externally, then re-run with PAUSE_BEFORE_NVE=0 for Stage 2 NVE.
+[AUDIT] Wrote immutable pre-launch audit: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown/prereg_audit.txt
+[RUN  Stage 1 RELEASE] /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown
+[DONE Stage 1 RELEASE] Locked 3 release-state hashes in /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown/release_locked_audit.txt
+[PRED ] Generating locked prospective prediction BEFORE NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown
+[LOCK ] All 5 release+prediction hashes locked prior to NVE: /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown/prediction_locked_audit.txt
+[PASS ] Pre-Stage-2 verification passed (all 5 release+prediction hashes intact, zero NVE artifacts).
+[PAUSE] PAUSE_BEFORE_NVE=1: commit/timestamp /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown/prospective_prediction.csv & /work/home/xueboxin/lammps_v8_work/lammps_supplement_v8/03_wedge_validation/runs_tier3_prod_20261204/ext_regime_brown/prediction_locked_audit.txt externally, then re-run with PAUSE_BEFORE_NVE=0 for Stage 2 NVE.

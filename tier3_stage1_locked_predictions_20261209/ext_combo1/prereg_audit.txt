@@ -1,0 +1,7 @@
+launch_utc=2026-12-04T12:35:04Z
+external_proof=github-release:https://github.com/xbxhust/lammps-supplement-v8-prereg/releases/tag/v8-prereg-20261204;tag:v8-prereg-20261204;commit:debac9d7b9d672ccfdeee61a76f52dd395466981
+manifest_sha256=10572d0a960988e98ac6979e6c866dc4181030e9ec0accfdf44778dffe04bb9a
+tier3_cases_csv_sha256=ced8694c21f5e01e202a151dd9987f17d1ddfcfd74e125f6b26c39cde307f14f
+run_all_v8_sh_sha256=abd55ee21fd807aabe5f90fc4051c43381a5f755ab808def77041c75c797c641
+lmp_cmd=/public/software/mpi/intelmpi/2021.3.0/bin/mpirun -np 16 /public/software/apps/lammps/28Mar2023/bin/lmp_mpi
+case_spec=ext_combo1,24.0,6,55.00000000,1.60,0.583333,13145

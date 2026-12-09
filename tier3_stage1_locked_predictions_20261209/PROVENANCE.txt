@@ -1,0 +1,7 @@
+created_utc=2026-12-09T07:57:51Z
+stage1_job=26233191
+run_tag=tier3_prod_20261204
+original_prereg_tag=v8-prereg-20261204
+original_prereg_commit=debac9d7b9d672ccfdeeee61a76f52dd395466981
+stage1_state=COMPLETED
+stage1_exit_code=0:0
